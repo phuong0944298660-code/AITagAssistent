@@ -1,0 +1,66 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python e2e_system_test.py)",
+      "Bash(curl -s -X POST http://localhost:8080/api/chat -H \"Content-Type: application/json\" -d '{\"text\":\"预付费\",\"history\":\"\",\"session_id\":\"test-123\"}')",
+      "Bash(python -m json.tool)",
+      "Bash(curl -s -X POST http://localhost:8080/api/chat -H \"Content-Type: application/json\" -d '{\"text\":\"预付费\",\"history\":\"\",\"session_id\":\"test-123\"}' -w \"\\\\nHTTP Status: %{http_code}\\\\n\")",
+      "Bash(python -c \"import httpx; r=httpx.post\\('http://localhost:8080/api/chat', json={'text':'预付费','history':'','session_id':'test-123'}\\); print\\('status:', r.status_code\\); print\\(r.text[:500]\\)\")",
+      "Bash(tskill 25156)",
+      "Bash(findstr :8080)",
+      "Bash(findstr LISTENING)",
+      "Bash(nohup ./mvnw spring-boot:run)",
+      "Bash(echo \"Java Maven PID: $!\" sleep 15 cat /tmp/java_service.log)",
+      "Bash(echo \"Java Maven PID: $!\" sleep 20 cat /tmp/java_service.log)",
+      "Read(//c/Users/49711/.claude/skills/chrome-devtools/**)",
+      "Read(//c/Users/49711/.agents/skills/chrome-devtools//**)",
+      "Read(//c/Users/49711/.agents/skills/chrome-devtools/**)",
+      "Bash(findstr :5173)",
+      "Bash(npx chrome-devtools-mcp@latest --help)",
+      "Bash(npx chrome-devtools-mcp@latest --headless --viewport 1280x720)",
+      "Bash(npm install *)",
+      "Bash(npx playwright *)",
+      "Bash(curl -s -o /dev/null -w \"%{http_code}\" http://localhost:5173)",
+      "Bash(curl -s -o /dev/null -w \"%{http_code}\" http://localhost:8080/api/chat -X POST -H \"Content-Type: application/json\" -d \"{\\\\\"text\\\\\":\\\\\"ping\\\\\"}\")",
+      "Bash(curl -s -X POST http://localhost:8000/tags/search -H \"Content-Type: application/json\" -d '{\"query\":\"投诉\",\"audience\":\"后付费\",\"k\":3}')",
+      "Bash(python -c \"import httpx; r=httpx.post\\('http://localhost:8000/tags/search', json={'query':'投诉','audience':'后付费','k':3}\\); print\\(r.status_code\\); print\\(r.text[:800]\\)\")",
+      "Bash(python -c ' *)",
+      "Bash(python -c \"import httpx; r=httpx.post\\('http://localhost:8000/chat', json={'text':'后付费有哪些投诉标签','history':'','session_id':'test-fix-002'}\\); data=r.json\\(\\); print\\([t.get\\('index'\\) for t in data.get\\('display_tags',[]\\)[:5]]\\)\")",
+      "Bash(python -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload)",
+      "Bash(python -c \"import httpx; r=httpx.get\\('http://localhost:8000/health'\\); print\\(r.status_code, r.text\\)\")",
+      "Bash(venv/Scripts/python -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload)",
+      "Bash(node_modules/.bin/playwright.cmd test *)",
+      "Bash(node node_modules/@playwright/test/cli.js test --workers=1 e2e/chat.spec.ts)",
+      "Bash(venv/Scripts/python -c \"import pandas as pd; df=pd.read_excel\\('../../docs/DMP标签宽表_20250724_全量标签_在线标签\\(临时\\).xlsx'\\); print\\(list\\(df.columns\\)\\)\")",
+      "Bash(python -c \"import httpx; r=httpx.post\\('http://localhost:8000/chat', json={'text':'后付费有哪些投诉标签','history':'','session_id':'test-detail-001'}\\); data=r.json\\(\\); print\\('type:', data.get\\('type'\\)\\); print\\('display_tags count:', len\\(data.get\\('display_tags',[]\\)\\)\\)\")",
+      "Bash(tasklist)",
+      "Bash(awk '{print $2}')",
+      "Bash(tskill 39976)",
+      "Bash(venv/Scripts/python -c ' *)",
+      "Bash(python -c \"import httpx; r=httpx.post\\('http://localhost:8000/chat', json={'text':'1','history':'','session_id':'test-log'}\\); print\\('status:', r.status_code, 'type:', r.json\\(\\).get\\('type'\\)\\)\")",
+      "Bash(tskill 6896)",
+      "Bash(tskill 38836)",
+      "Bash(tskill 44904)",
+      "Bash(tskill 44036)",
+      "Bash(tskill 31336)",
+      "Bash(taskkill //F //PID 6896)",
+      "Bash(taskkill //F //PID 39976)",
+      "Bash(venv/Scripts/python -m uvicorn app.main:app --host 0.0.0.0 --port 8000)",
+      "Bash(python -c \"import httpx; r=httpx.get\\('http://localhost:8000/health'\\); print\\('status:', r.status_code\\)\")",
+      "Bash(git init *)",
+      "Bash(git remote *)",
+      "Bash(git add *)"
+    ]
+  },
+  "mcpServers": {
+    "chrome-devtools": {
+      "command": "npx",
+      "args": [
+        "chrome-devtools-mcp@latest",
+        "--headless",
+        "--viewport",
+        "1280x720"
+      ]
+    }
+  }
+}

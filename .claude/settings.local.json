@@ -1,0 +1,42 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python -c \"import pandas as pd; df=pd.read_excel\\('docs/DMP标签宽表_20250724_全量标签_在线标签\\(临时\\).xlsx'\\); print\\('Shape:', df.shape\\); print\\('Columns:', list\\(df.columns\\)\\); print\\(df.head\\(20\\).to_string\\(\\)\\)\")",
+      "Bash(python -c ' *)",
+      "Bash(curl -s https://apie.zhisuaninfo.com/v1/models -H \"Authorization: Bearer sk-wMPSe95ASEPm2NMbezdGZRuK0YJEt8hwGtypMDXstGcQ5TfS\")",
+      "Bash(curl -s -X POST https://apie.zhisuaninfo.com/v1/chat/completions -H 'Authorization: Bearer sk-wMPSe95ASEPm2NMbezdGZRuK0YJEt8hwGtypMDXstGcQ5TfS' -H 'Content-Type: application/json' -d '{\"model\":\"Qwen3-Omni-30B-A3B-Instruct\",\"messages\":[{\"role\":\"user\",\"content\":\"hello\"}],\"max_tokens\":10}')",
+      "Bash(npx skills *)",
+      "Bash(npx vite *)",
+      "mcp__plugin_chrome-devtools-mcp_chrome-devtools__new_page",
+      "Bash(curl -s -o /dev/null -w \"%{http_code}\" http://localhost:5174/)",
+      "Bash(ping -c 1 192.168.5.184)",
+      "Bash(ping -c 1 apie.zhisuaninfo.com)",
+      "Bash(bash -c 'echo > /dev/tcp/192.168.5.184/3306')",
+      "Bash(mvn spring-boot:run)",
+      "Bash(kill 273)",
+      "Bash(cmd //c \"taskkill /PID 33312 /F\")",
+      "Bash(curl -s http://localhost:8000/health)",
+      "Bash(netstat -ano)",
+      "Bash(cmd //c \"taskkill /F /PID 33312\")",
+      "Bash(curl -s http://localhost:8080/api/tags?q=投诉)",
+      "Bash(cd /c/Apps/MyProject/AITagAssistent/backend/java ./mvnw spring-boot:run)",
+      "Bash(echo \"Started Java PID $!\" sleep 30 cat /tmp/java.log)",
+      "Bash(mvn -v)",
+      "Bash(echo \"Started Java PID $!\" sleep 25 cat /tmp/java.log)",
+      "Bash(curl -s http://localhost:8080/api/cases)",
+      "Bash(curl -s --connect-timeout 5 telnet://192.168.5.184:3306)",
+      "Bash(curl -s --connect-timeout 5 http://192.168.5.184:3306)",
+      "Bash(curl -s --connect-timeout 5 http://192.168.30.32:6379)",
+      "Bash(cd /c/Apps/MyProject/AITagAssistent/backend/python venv/Scripts/python.exe -m uvicorn app.main:app --host 0.0.0.0 --port 8000)",
+      "Bash(echo \"Started uvicorn2 PID $!\" sleep 5 cat /tmp/uvicorn2.log)",
+      "Bash(python -c \"import redis; r=redis.Redis\\(host='192.168.30.32',port=6379,db=10,password='123456',socket_connect_timeout=3\\); print\\(r.ping\\(\\)\\)\")",
+      "Bash(python /tmp/test_py_endpoints.py)",
+      "Bash(curl -s --connect-timeout 3 http://localhost:5173)",
+      "Bash(python -c \"import httpx; r = httpx.get\\('http://localhost:8000/health', timeout=5\\); print\\(r.json\\(\\)\\)\")",
+      "Bash(python -c \"import redis; r=redis.Redis\\(host='192.168.30.32',port=6379,db=10,password='123456',socket_connect_timeout=3\\); print\\('Redis:', r.ping\\(\\)\\)\")",
+      "Bash(python -c \"import pymysql; conn=pymysql.connect\\(host='192.168.5.184',port=3306,user='root',password='my123',database='aitag_demo',charset='utf8mb4',connect_timeout=5\\); print\\('MySQL:', conn.open\\); conn.close\\(\\)\")",
+      "Bash(venv/Scripts/python.exe -m uvicorn app.main:app --host 0.0.0.0 --port 8000)",
+      "Bash(echo \"Python PID $!\")"
+    ]
+  }
+}

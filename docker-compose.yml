@@ -1,0 +1,62 @@
+version: "3.8"
+
+services:
+  python:
+    build:
+      context: ./backend/python
+      dockerfile: Dockerfile
+    container_name: aitag-python
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./docs:/app/docs:ro
+      - ./backend/python/data:/app/data
+    environment:
+      - LLM_BASE_URL=${LLM_BASE_URL}
+      - LLM_API_KEY=${LLM_API_KEY}
+      - LLM_MODEL=${LLM_MODEL:-Qwen3-Omni-30B-A3B-Instruct}
+      - EMBEDDING_MODEL=${EMBEDDING_MODEL:-bge-m3}
+      - VECTOR_DB_PATH=/app/data/chroma_db
+      - EXCEL_PATH=/app/docs/DMP标签宽表_20250724_全量标签_在线标签(临时).xlsx
+      - REDIS_HOST=${REDIS_HOST}
+      - REDIS_PORT=${REDIS_PORT:-6379}
+      - REDIS_DB=${REDIS_DB:-10}
+      - REDIS_PASSWORD=${REDIS_PASSWORD}
+    networks:
+      - aitag-network
+    restart: unless-stopped
+
+  java:
+    build:
+      context: ./backend/java
+      dockerfile: Dockerfile
+    container_name: aitag-java
+    ports:
+      - "8080:8080"
+    environment:
+      - SPRING_DATASOURCE_URL=${MYSQL_URL}
+      - SPRING_DATASOURCE_USERNAME=${MYSQL_USERNAME}
+      - SPRING_DATASOURCE_PASSWORD=${MYSQL_PASSWORD}
+      - AI_PYTHON_SERVICE_URL=http://python:8000
+    networks:
+      - aitag-network
+    depends_on:
+      - python
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: aitag-frontend
+    ports:
+      - "80:80"
+    networks:
+      - aitag-network
+    depends_on:
+      - java
+    restart: unless-stopped
+
+networks:
+  aitag-network:
+    driver: bridge
