@@ -25,6 +25,9 @@ def search_tags_by_audience(audience: str) -> str:
 
     Args:
         audience: Target audience. One of: 后付费, 预付费, 家宽, 携号离网, 漫入.
+
+    注意：香港境内各区域的驻留/逗留标签属于"位置偏好"，不属于漫游。
+    漫游标签名称中明确包含"漫游"字样（如"漫游亚洲漫出次数"）。请根据用户问题准确区分。
     """
     tags = get_all_tags_by_audience(audience)
     if not tags:
@@ -46,6 +49,9 @@ def search_tags_by_category(audience: str, category: str) -> str:
     Args:
         audience: Target audience.
         category: Domain category. Examples: 服务管理, 持有产品, 身份背景, 业务往来, 分析评价, 财务状况, 风险信息, 客户营销.
+
+    注意：香港境内各区域的驻留/逗留标签属于"位置偏好"，不属于漫游。
+    漫游标签名称中明确包含"漫游"字样（如"漫游亚洲漫出次数"）。请根据用户问题准确区分。
     """
     docs = search_tags(category, k=50, filters={"audience": audience, "category": category})
     if not docs:
@@ -125,6 +131,9 @@ _SYSTEM_PROMPT = (
     "3. 每次推荐 5-10 个标签，按「客户领域分类」分组展示，并说明推荐理由。\n"
     "4. 支持用户追问，如调整分类、查看详情、进一步筛选等。\n"
     "5. 所有推荐必须来源于工具返回的真实标签，禁止编造。\n\n"
+    "重要业务语义约定：在本系统中，\"漫游\"仅指用户离开香港境外的漫游行为。"
+    "香港境内各子区域（如商场、医院、景点等）的驻留天数标签属于\"位置偏好\"，不属于漫游。"
+    "漫游标签名称中明确包含\"漫游\"字样（如\"漫游亚洲漫出次数\"）。请严格区分。\n\n"
     "可用客群：后付费、预付费、家宽、携号离网、漫入。\n"
 )
 
