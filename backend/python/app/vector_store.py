@@ -38,6 +38,20 @@ def load_excel_tags(excel_path: str) -> pd.DataFrame:
     df = df[df["标签名称"].notna()].copy()
     return df
 
+def _is_roaming_tag(tag_name: str) -> str:
+    """Determine if a tag is a roaming tag based on its name.
+
+    Returns:
+        "true" if tag_name contains "漫游" (actual roaming)
+        "false" if tag_name contains "驻留" or "逗留" (location preference, NOT roaming)
+        "" if neither (irrelevant to roaming)
+    """
+    if "漫游" in tag_name:
+        return "true"
+    if "驻留" in tag_name or "逗留" in tag_name:
+        return "false"
+    return ""
+
 def build_documents(df: pd.DataFrame) -> List[Document]:
     docs: List[Document] = []
     for _, row in df.iterrows():
@@ -62,6 +76,9 @@ def build_documents(df: pd.DataFrame) -> List[Document]:
             "field": field,
             "table_name": table_name,
         }
+        is_roaming = _is_roaming_tag(tag_name)
+        if is_roaming:
+            metadata["is_roaming"] = is_roaming
         docs.append(Document(page_content=page_content, metadata=metadata))
     return docs
 
