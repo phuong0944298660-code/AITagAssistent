@@ -65,7 +65,7 @@ SLOT_SCHEMA = {
     },
     "audience_estimate": {
         "required": [],
-        "optional": ["audience", "keywords"],
+        "optional": ["audience", "tags"],
         "description": "估算标签组合覆盖的人群数量",
     },
     "chitchat": {
@@ -117,12 +117,23 @@ _INTENT_SLOT_PROMPT = """你是 DMP 标签问答助手的意图识别与槽位�
 - goal（营销目标）：如"5G升级推广"、"套餐升档"、"账单关怀"等。
 - category（领域分类）：服务管理、持有产品、身份背景、业务往来、分析评价、财务状况、风险信息、客户营销。
 - keywords（关键词）：与标签相关的关键词，如"投诉"、"漫游"、"ARPU"等。
+  **业务语义约定（CMHK 标签）**：在本系统中，"漫游"标签仅指用户**离开香港境外**的漫游行为。**只有用户明确提及在某个国家/地区名逗留时，才属于漫游逗留**。香港境内各子区域（如"故宫博物館"、"中山紀念館"、"迪士尼"、"西九龍文化區"、"Kwai Tsing"、"Kwun Tong"等）的驻留天数标签属于"位置偏好"，**绝对不属于漫游**，提取关键词时必须严格区分。
+- tags（标签条件列表，**仅用于 audience_estimate**）：当用户要求估算人群数量时，必须从输入中拆解出每一个标签条件。每个条件是一个对象：
+  - `tagName`：标签名称或描述，如"生活时间在子区域Kwai Tsing驻留的天数"、"年龄"
+  - `operator`：比较运算符，根据用户描述选择。支持 `"="`、`">="`、`"<="`、`">"`、`"<"`、`"BETWEEN"`、`"IN"`
+  - `value`：对应的值。如 operator 为 `"BETWEEN"`，value 写为 `"10-15"` 或 `"20-30"`；如 operator 为 `"="`，value 写用户提到的具体值。
+  - 示例：用户说"Kwai Tsing驻留10-15天且年龄20-30岁" → tags = [
+      {"tagName": "生活时间在子区域Kwai Tsing驻留的天数", "operator": "BETWEEN", "value": "10-15"},
+      {"tagName": "年龄", "operator": "BETWEEN", "value": "20-30"}
+    ]
 
 ## 工作原则
 1. LLM 语义驱动：禁止基于关键词硬匹配，必须通过语义理解判断意图。
 2. 槽位规范化：audience 必须是标准值之一；goal 保留用户原义但去除冗余。
 3. 多意图处理：如果用户一句话包含多个意图，选择最主要的那个。
-4. 历史上下文：结合 history 理解指代和省略（如用户之前提过"后付费"，当前输入"推荐标签"应继承）。
+4. 历史上下文：结合 history 理解指代和省略。特别地：
+   - 如果用户之前对话已明确客群（如"后付费"），当前输入省略了客群，则必须从 history 中继承并填充 audience。
+   - audience_estimate 意图必须尽可能提取所有提到的标签条件到 tags 列表，不要合并成单个 keywords。
 
 ## 输出格式
 严格输出 JSON，不要加 markdown 代码块标记：
@@ -133,7 +144,8 @@ _INTENT_SLOT_PROMPT = """你是 DMP 标签问答助手的意图识别与槽位�
     "audience": "提取的客群或null",
     "goal": "提取的营销目标或null",
     "category": "提取的分类或null",
-    "keywords": "提取的关键词或null"
+    "keywords": "提取的关键词或null",
+    "tags": "标签条件列表（仅audience_estimate时必填），其他意图填null"
   }},
   "reason": "简要说明判断理由"
 }}
@@ -294,6 +306,22 @@ def _generate_clarify_question(intent: str, missing_slots: list[str], filled_slo
     return result.content.strip()
 
 
+def _infer_audience_from_history(session_id: str) -> Optional[str]:
+    """Try to infer audience from recent L4 conversation history."""
+    messages = get_l4_messages(session_id)
+    if not messages:
+        return None
+    # Search backwards for the most recent mention of a valid audience
+    for msg in reversed(messages):
+        content = msg.get("content", "")
+        if not isinstance(content, str):
+            continue
+        for std in VALID_AUDIENCES:
+            if std in content:
+                return std
+    return None
+
+
 def _call_java_cases(keyword: str = "", audience: Optional[str] = None) -> list[dict]:
     """Call Java /api/cases for case_query."""
     try:
@@ -344,6 +372,7 @@ _LEGACY_INTENT_PROMPT = """你是意图识别助手。分析用户输入，判�
 - goal（营销目标）：如"5G升级推广"、"套餐升档"等
 - category（领域分类）：服务管理、持有产品、身份背景、业务往来等
 - keywords（关键词）：标签相关关键词，如"投诉"、"漫游"等
+- tags（标签条件列表，仅 audience_estimate）：每个元素为 {"tagName": "...", "operator": "=|>=|<=|BETWEEN", "value": "..."}。必须提取所有标签条件，不要合并。
 
 输出必须是严格的 JSON 格式：
 {{
@@ -353,7 +382,8 @@ _LEGACY_INTENT_PROMPT = """你是意图识别助手。分析用户输入，判�
     "audience": "提取的客群或null",
     "goal": "提取的营销目标或null",
     "category": "提取的分类或null",
-    "keywords": "提取的关键词或null"
+    "keywords": "提取的关键词或null",
+    "tags": "标签条件列表或null"
   }},
   "needs_clarification": false,
   "clarify_question": "如果需要追问，填写问题，否则为空字符串"
@@ -395,6 +425,7 @@ def classify_intent(text: str, history: str = "") -> dict:
                 "goal": None,
                 "category": None,
                 "keywords": None,
+                "tags": None,
             },
             "needs_clarification": False,
             "clarify_question": "",
@@ -637,13 +668,17 @@ def _dispatch(intent: str, slots: dict, original_text: str, session_id: str) -> 
     elif intent == "tag_qa_list":
         audience = slots.get("audience")
         category = slots.get("category")
-        keywords = slots.get("keywords")
+        keywords = slots.get("keywords") or ""
         query = keywords or category or ""
         filters = {}
         if audience:
             filters["audience"] = audience
         if category:
             filters["category"] = category
+        # 漫游/驻留语义过滤
+        roaming_filter = _build_roaming_filter(keywords)
+        if roaming_filter:
+            filters.update(roaming_filter)
         docs = search_tags(query, k=50, filters=filters if filters else None)
         tag_list_resp = _format_tag_list_response(docs)
         set_display_tags(session_id, tag_list_resp.get("display_tags", []))
@@ -665,14 +700,48 @@ def _dispatch(intent: str, slots: dict, original_text: str, session_id: str) -> 
         })
 
     elif intent == "audience_estimate":
-        est = _call_java_estimate(
-            audience=slots.get("audience", "后付费"),
-            conditions=[{"tagName": slots.get("keywords", ""), "operator": "=", "value": "是"}],
-        )
+        # 1. 确定 audience：优先当前槽位，其次从历史推断
+        audience = slots.get("audience")
+        if not audience:
+            audience = _infer_audience_from_history(session_id)
+        if not audience:
+            audience = "后付费"
+
+        # 2. 构建标签条件列表
+        tags = slots.get("tags")
+        conditions: list[dict] = []
+        if isinstance(tags, list) and tags:
+            for t in tags:
+                if isinstance(t, dict) and t.get("tagName"):
+                    conditions.append({
+                        "tagName": t["tagName"],
+                        "operator": t.get("operator", "="),
+                        "value": t.get("value", "是"),
+                    })
+        # fallback：如果 tags 为空但有 keywords，使用 keywords
+        if not conditions and slots.get("keywords"):
+            conditions.append({
+                "tagName": slots["keywords"],
+                "operator": "=",
+                "value": "是",
+            })
+
+        est = _call_java_estimate(audience=audience, conditions=conditions)
+
+        # 3. 字段名映射：Java 返回 coveragePercent/fromMock，前端期望 percentage/note
+        estimate_display = {
+            "totalUsers": est.get("totalUsers", 0),
+            "percentage": est.get("coveragePercent", "-"),
+            "estimateSql": est.get("estimateSql", ""),
+            "note": "注：以上为模拟估算数据" if est.get("fromMock") else "",
+        }
         response.update({
             "type": "estimate",
-            "content": f"估算结果：{est}",
-            "estimate": est,
+            "content": (
+                f"根据您选择的条件，估算覆盖人群约为 **{estimate_display['totalUsers']:,}** 人"
+                f"（占该客群的 {estimate_display['percentage']}%）。"
+            ),
+            "estimate": estimate_display,
         })
 
     elif intent == "chitchat":
@@ -692,6 +761,22 @@ def _dispatch(intent: str, slots: dict, original_text: str, session_id: str) -> 
 
     _maybe_compress_turn(session_id)
     return response
+
+
+def _build_roaming_filter(keywords: Optional[str]) -> dict:
+    """Auto-detect roaming/location intent from keywords and return Chroma filter dict.
+
+    Returns {"is_roaming": "true"}  if keywords explicitly mention roaming.
+    Returns {"is_roaming": "false"} if keywords explicitly mention location stay.
+    Returns {} otherwise (neutral / no signal).
+    """
+    if not keywords:
+        return {}
+    if "漫游" in keywords:
+        return {"is_roaming": "true"}
+    if "驻留" in keywords or "逗留" in keywords:
+        return {"is_roaming": "false"}
+    return {}
 
 
 def _maybe_compress_turn(session_id: str) -> None:
