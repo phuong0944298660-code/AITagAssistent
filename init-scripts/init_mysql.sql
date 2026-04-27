@@ -44,6 +44,29 @@ CREATE TABLE IF NOT EXISTS audience_estimate_mock (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='人群估算Mock数据表';
 
 -- ============================================
+-- Table: chat_conversation_log
+-- ============================================
+CREATE TABLE IF NOT EXISTS chat_conversation_log (
+    id BIGINT PRIMARY KEY AUTO_INCREMENT,
+    session_id VARCHAR(100) NOT NULL COMMENT '前端会话ID',
+    user_text TEXT NOT NULL COMMENT '用户输入',
+    history_text MEDIUMTEXT COMMENT '前端传入的历史上下文',
+    assistant_response MEDIUMTEXT COMMENT '助手响应正文',
+    response_type VARCHAR(50) COMMENT '响应类型，如 clarify/recommend/tag_list',
+    intent VARCHAR(50) COMMENT '识别意图',
+    slots_json JSON COMMENT '槽位JSON',
+    request_at DATETIME NOT NULL COMMENT '请求时间',
+    response_at DATETIME COMMENT '响应时间',
+    success TINYINT(1) NOT NULL COMMENT '是否成功',
+    error_message TEXT COMMENT '失败原因',
+    latency_ms BIGINT COMMENT '耗时毫秒',
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    KEY idx_chat_session_request (session_id, request_at),
+    KEY idx_chat_intent_request (intent, request_at),
+    KEY idx_chat_success_request (success, request_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='问答助手对话日志表';
+
+-- ============================================
 -- Seed data: marketing_case
 -- ============================================
 INSERT INTO marketing_case (case_name, case_desc, target_audience, marketing_goal, execution_date, channel, conversion_rate) VALUES

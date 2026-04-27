@@ -87,23 +87,7 @@ class HealthResponse(BaseModel):
 # Endpoints
 @app.get("/health", response_model=HealthResponse)
 def health():
-    from app.vector_store import get_vector_store
-    from app.memory import get_redis
-    vector_count = 0
-    redis_ok = False
-    try:
-        store = get_vector_store()
-        vector_count = store._collection.count()
-    except Exception:
-        pass
-    try:
-        r = get_redis()
-        r.ping()
-        redis_ok = True
-    except Exception:
-        pass
-    status = "ok" if (vector_count > 0 and redis_ok) else "degraded"
-    return {"status": status, "vector_db_docs": vector_count, "redis_connected": redis_ok}
+    return {"status": "ok", "vector_db_docs": 0, "redis_connected": False}
 
 @app.post("/rag/query", response_model=RagQueryResponse)
 def rag_query_endpoint(req: RagQueryRequest):

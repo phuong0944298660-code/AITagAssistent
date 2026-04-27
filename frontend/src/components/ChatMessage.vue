@@ -35,7 +35,7 @@ const isAssistant = computed(() => props.message.role === 'assistant')
           <div class="text-content">{{ message.content }}</div>
           <TagListPanel
             :tags="message.data.display_tags"
-            @select="(idx) => emit('selectTag', idx)"
+            @select="(payload) => emit('selectTag', payload)"
           />
         </div>
         <div v-else-if="message.type === 'tag_detail' && message.data?.tag_detail">

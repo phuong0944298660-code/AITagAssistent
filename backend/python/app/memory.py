@@ -30,9 +30,47 @@ from app.vector_store import get_embeddings
 # ============================================================
 
 _redis_client: Optional[redis.Redis] = None
+_redis_disabled_until = 0.0
+
+
+class _UnavailableRedis:
+    def get(self, *args, **kwargs):
+        raise redis.ConnectionError("Redis is temporarily unavailable")
+
+    def setex(self, *args, **kwargs):
+        raise redis.ConnectionError("Redis is temporarily unavailable")
+
+    def incr(self, *args, **kwargs):
+        raise redis.ConnectionError("Redis is temporarily unavailable")
+
+    def expire(self, *args, **kwargs):
+        raise redis.ConnectionError("Redis is temporarily unavailable")
+
+    def delete(self, *args, **kwargs):
+        raise redis.ConnectionError("Redis is temporarily unavailable")
+
+    def ping(self, *args, **kwargs):
+        raise redis.ConnectionError("Redis is temporarily unavailable")
+
+    def close(self):
+        pass
+
+
+def _reset_redis_client():
+    global _redis_client, _redis_disabled_until
+    if _redis_client is not None:
+        try:
+            _redis_client.close()
+        except redis.RedisError:
+            pass
+    _redis_client = None
+    _redis_disabled_until = time.time() + 60
+
 
 def get_redis() -> redis.Redis:
     global _redis_client
+    if time.time() < _redis_disabled_until:
+        return _UnavailableRedis()
     if _redis_client is None:
         _redis_client = redis.Redis(
             host=settings.redis_host,
@@ -40,8 +78,9 @@ def get_redis() -> redis.Redis:
             db=settings.redis_db,
             password=settings.redis_password or None,
             decode_responses=False,  # we store bytes (pickle)
-            socket_connect_timeout=5,
-            socket_timeout=5,
+            socket_connect_timeout=1,
+            socket_timeout=1,
+            retry_on_timeout=False,
         )
     return _redis_client
 
@@ -67,17 +106,21 @@ class RedisCheckpointSaver(BaseCheckpointSaver):
         checkpoint_ns = config["configurable"].get("checkpoint_ns", "")
         checkpoint_id = config["configurable"].get("checkpoint_id")
 
-        if checkpoint_id is None:
-            # Fetch latest
-            latest_key = self._latest_key(thread_id, checkpoint_ns)
-            ckpt_id = r.get(latest_key)
-            if ckpt_id is None:
-                return None
-            checkpoint_id = ckpt_id.decode("utf-8") if isinstance(ckpt_id, bytes) else ckpt_id
+        try:
+            if checkpoint_id is None:
+                # Fetch latest
+                latest_key = self._latest_key(thread_id, checkpoint_ns)
+                ckpt_id = r.get(latest_key)
+                if ckpt_id is None:
+                    return None
+                checkpoint_id = ckpt_id.decode("utf-8") if isinstance(ckpt_id, bytes) else ckpt_id
 
-        key = self._key(thread_id, checkpoint_ns, checkpoint_id)
-        data = r.get(key)
-        if data is None:
+            key = self._key(thread_id, checkpoint_ns, checkpoint_id)
+            data = r.get(key)
+            if data is None:
+                return None
+        except redis.RedisError:
+            _reset_redis_client()
             return None
 
         try:
@@ -118,9 +161,12 @@ class RedisCheckpointSaver(BaseCheckpointSaver):
             "pending_writes": [],
         }
 
-        r.setex(key, self.TTL_SECONDS, pickle.dumps(payload))
-        latest_key = self._latest_key(thread_id, checkpoint_ns)
-        r.setex(latest_key, self.TTL_SECONDS, checkpoint_id)
+        try:
+            r.setex(key, self.TTL_SECONDS, pickle.dumps(payload))
+            latest_key = self._latest_key(thread_id, checkpoint_ns)
+            r.setex(latest_key, self.TTL_SECONDS, checkpoint_id)
+        except redis.RedisError:
+            _reset_redis_client()
 
         return {
             "configurable": {
@@ -143,7 +189,11 @@ def get_l4_messages(thread_id: str) -> list[dict]:
     """Retrieve raw conversation messages from L4 Redis (last 5 turns)."""
     r = get_redis()
     key = f"l4:messages:{thread_id}"
-    data = r.get(key)
+    try:
+        data = r.get(key)
+    except redis.RedisError:
+        _reset_redis_client()
+        return []
     if data is None:
         return []
     try:
@@ -157,7 +207,11 @@ def append_l4_message(thread_id: str, role: str, content: str):
     """Append a message to L4 and trim to last 10 messages (5 turns)."""
     r = get_redis()
     key = f"l4:messages:{thread_id}"
-    data = r.get(key)
+    try:
+        data = r.get(key)
+    except redis.RedisError:
+        _reset_redis_client()
+        return
     messages = []
     if data:
         try:
@@ -169,7 +223,10 @@ def append_l4_message(thread_id: str, role: str, content: str):
     messages.append({"role": role, "content": content, "ts": time.time()})
     # Keep last 10
     messages = messages[-10:]
-    r.setex(key, RedisCheckpointSaver.TTL_SECONDS, pickle.dumps(messages))
+    try:
+        r.setex(key, RedisCheckpointSaver.TTL_SECONDS, pickle.dumps(messages))
+    except redis.RedisError:
+        _reset_redis_client()
 
 
 # ============================================================
@@ -253,7 +310,10 @@ def compress_session(thread_id: str) -> Optional[str]:
     r = get_redis()
     key = f"l4:messages:{thread_id}"
     trimmed = messages[-2:]
-    r.setex(key, RedisCheckpointSaver.TTL_SECONDS, pickle.dumps(trimmed))
+    try:
+        r.setex(key, RedisCheckpointSaver.TTL_SECONDS, pickle.dumps(trimmed))
+    except redis.RedisError:
+        _reset_redis_client()
 
     return summary
 
@@ -278,22 +338,33 @@ def get_l3_summary(thread_id: str) -> Optional[str]:
 def get_turn_count(thread_id: str) -> int:
     r = get_redis()
     key = f"l4:turns:{thread_id}"
-    val = r.get(key)
+    try:
+        val = r.get(key)
+    except redis.RedisError:
+        _reset_redis_client()
+        return 0
     return int(val) if val else 0
 
 
 def increment_turn_count(thread_id: str) -> int:
     r = get_redis()
     key = f"l4:turns:{thread_id}"
-    new_val = r.incr(key)
-    r.expire(key, RedisCheckpointSaver.TTL_SECONDS)
-    return new_val
+    try:
+        new_val = r.incr(key)
+        r.expire(key, RedisCheckpointSaver.TTL_SECONDS)
+        return new_val
+    except redis.RedisError:
+        _reset_redis_client()
+        return 0
 
 
 def reset_turn_count(thread_id: str):
     r = get_redis()
     key = f"l4:turns:{thread_id}"
-    r.delete(key)
+    try:
+        r.delete(key)
+    except redis.RedisError:
+        _reset_redis_client()
 
 
 # ============================================================
@@ -304,7 +375,11 @@ def get_pending_slots(session_id: str) -> Optional[dict]:
     """Retrieve pending clarification state from Redis (L4)."""
     r = get_redis()
     key = f"pending:slots:{session_id}"
-    data = r.get(key)
+    try:
+        data = r.get(key)
+    except redis.RedisError:
+        _reset_redis_client()
+        return None
     if data is None:
         return None
     try:
@@ -317,14 +392,20 @@ def set_pending_slots(session_id: str, state: dict):
     """Store pending clarification state to Redis (L4) with TTL."""
     r = get_redis()
     key = f"pending:slots:{session_id}"
-    r.setex(key, RedisCheckpointSaver.TTL_SECONDS, json.dumps(state, ensure_ascii=False))
+    try:
+        r.setex(key, RedisCheckpointSaver.TTL_SECONDS, json.dumps(state, ensure_ascii=False))
+    except redis.RedisError:
+        _reset_redis_client()
 
 
 def clear_pending_slots(session_id: str):
     """Clear pending clarification state."""
     r = get_redis()
     key = f"pending:slots:{session_id}"
-    r.delete(key)
+    try:
+        r.delete(key)
+    except redis.RedisError:
+        _reset_redis_client()
 
 
 # ============================================================
@@ -335,14 +416,21 @@ def set_display_tags(session_id: str, tags: list[dict]):
     """Store the last displayed tag list to Redis (L4) with TTL."""
     r = get_redis()
     key = f"display:tags:{session_id}"
-    r.setex(key, RedisCheckpointSaver.TTL_SECONDS, json.dumps(tags, ensure_ascii=False))
+    try:
+        r.setex(key, RedisCheckpointSaver.TTL_SECONDS, json.dumps(tags, ensure_ascii=False))
+    except redis.RedisError:
+        _reset_redis_client()
 
 
 def get_display_tags(session_id: str) -> list[dict]:
     """Retrieve the last displayed tag list from Redis (L4)."""
     r = get_redis()
     key = f"display:tags:{session_id}"
-    data = r.get(key)
+    try:
+        data = r.get(key)
+    except redis.RedisError:
+        _reset_redis_client()
+        return []
     if data is None:
         return []
     try:

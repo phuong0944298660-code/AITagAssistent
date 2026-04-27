@@ -26,7 +26,7 @@ export interface ChatResponse {
 }
 
 export function sendChat(data: ChatRequest): Promise<ChatResponse> {
-  return api.post('/chat', data).then(res => res.data)
+  return api.post('/chat', data, { timeout: 180000 }).then(res => res.data)
 }
 
 // Tags

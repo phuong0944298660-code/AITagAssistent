@@ -81,9 +81,16 @@ public class AudienceEstimateService {
         sql.append("WHERE audience = '").append(request.getAudience()).append("'\n");
         if (request.getTags() != null) {
             for (AudienceEstimateRequest.TagCondition t : request.getTags()) {
-                sql.append("  AND ").append(t.getField())
-                        .append(" ").append(t.getOperator())
-                        .append(" ").append(t.getValue()).append("\n");
+                String op = t.getOperator();
+                String val = t.getValue();
+                sql.append("  AND ").append(t.getField()).append(" ");
+                if ("BETWEEN".equalsIgnoreCase(op) && val.contains("-")) {
+                    String[] parts = val.split("-", 2);
+                    sql.append("BETWEEN ").append(parts[0].trim())
+                       .append(" AND ").append(parts[1].trim()).append("\n");
+                } else {
+                    sql.append(op).append(" ").append(val).append("\n");
+                }
             }
         }
         return sql.toString();

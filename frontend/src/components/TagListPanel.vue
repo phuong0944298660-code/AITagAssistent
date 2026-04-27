@@ -6,7 +6,7 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  (e: 'select', index: number): void
+  (e: 'select', payload: { index: number; tagName: string }): void
 }>()
 
 function handleSelect(index: number, tagName: string) {
@@ -82,6 +82,7 @@ const groupedTags = computed(() => {
   color: #262626;
   cursor: pointer;
   transition: all 0.2s;
+  text-align: left;
 }
 
 .tag-btn:hover {

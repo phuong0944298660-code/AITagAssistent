@@ -563,16 +563,16 @@ const timeLabel = (ts: number) => {
 
 .messages-area {
   flex: 1;
-  overflow: hidden;
+  overflow-y: auto;
   display: flex;
   justify-content: center;
+  align-items: flex-start;
 }
 
 .messages-container {
   width: 100%;
   max-width: 800px;
   padding: 16px 20px;
-  overflow-y: auto;
 }
 
 .loading-row {

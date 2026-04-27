@@ -49,3 +49,4 @@ playwright-report/
 backend/python/data/chroma_db/
 *.xlsx
 *.csv
+.gstack/

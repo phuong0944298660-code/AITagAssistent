@@ -123,8 +123,8 @@ _INTENT_SLOT_PROMPT = """你是 DMP 标签问答助手的意图识别与槽位�
   - `operator`：比较运算符，根据用户描述选择。支持 `"="`、`">="`、`"<="`、`">"`、`"<"`、`"BETWEEN"`、`"IN"`
   - `value`：对应的值。如 operator 为 `"BETWEEN"`，value 写为 `"10-15"` 或 `"20-30"`；如 operator 为 `"="`，value 写用户提到的具体值。
   - 示例：用户说"Kwai Tsing驻留10-15天且年龄20-30岁" → tags = [
-      {"tagName": "生活时间在子区域Kwai Tsing驻留的天数", "operator": "BETWEEN", "value": "10-15"},
-      {"tagName": "年龄", "operator": "BETWEEN", "value": "20-30"}
+      {{"tagName": "生活时间在子区域Kwai Tsing驻留的天数", "operator": "BETWEEN", "value": "10-15"}},
+      {{"tagName": "年龄", "operator": "BETWEEN", "value": "20-30"}}
     ]
 
 ## 工作原则
@@ -372,7 +372,7 @@ _LEGACY_INTENT_PROMPT = """你是意图识别助手。分析用户输入，判�
 - goal（营销目标）：如"5G升级推广"、"套餐升档"等
 - category（领域分类）：服务管理、持有产品、身份背景、业务往来等
 - keywords（关键词）：标签相关关键词，如"投诉"、"漫游"等
-- tags（标签条件列表，仅 audience_estimate）：每个元素为 {"tagName": "...", "operator": "=|>=|<=|BETWEEN", "value": "..."}。必须提取所有标签条件，不要合并。
+- tags（标签条件列表，仅 audience_estimate）：每个元素为 {{"tagName": "...", "operator": "=|>=|<=|BETWEEN", "value": "..."}}。必须提取所有标签条件，不要合并。
 
 输出必须是严格的 JSON 格式：
 {{
@@ -605,6 +605,7 @@ def orchestrate(text: str, history: str = "", session_id: str = "default") -> di
                 })
                 _maybe_compress_turn(session_id)
                 return {
+                    "intent": pending_state["current_intent"],
                     "type": "clarify",
                     "content": clarify_question,
                     "slots": filled,
@@ -615,6 +616,7 @@ def orchestrate(text: str, history: str = "", session_id: str = "default") -> di
     # ============================================================
     selection_result = _try_resolve_list_selection(text, session_id)
     if selection_result:
+        selection_result.setdefault("intent", "tag_qa")
         _maybe_compress_turn(session_id)
         return selection_result
 
@@ -642,6 +644,7 @@ def orchestrate(text: str, history: str = "", session_id: str = "default") -> di
         })
         _maybe_compress_turn(session_id)
         return {
+            "intent": intent,
             "type": "clarify",
             "content": clarify_question,
             "slots": merged,
@@ -655,7 +658,7 @@ def orchestrate(text: str, history: str = "", session_id: str = "default") -> di
 
 def _dispatch(intent: str, slots: dict, original_text: str, session_id: str) -> dict:
     """Route to sub-agent/module based on intent."""
-    response: dict = {"slots": slots}
+    response: dict = {"intent": intent, "slots": slots}
 
     if intent == "tag_qa":
         result = rag_query(original_text, k=5)
