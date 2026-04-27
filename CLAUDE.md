@@ -177,3 +177,22 @@ docker-compose up
 - MySQL、大模型 API、Redis 均为公司内网资源，地址通过环境变量配置（`MYSQL_URL`、`LLM_BASE_URL`、`REDIS_HOST`）。
 - **如果连不通，先检查 VPN 是否开启**，告知用户即可。**不自动 fallback 到其他技术方案**（如本地 SQLite、内存缓存、离线模型等）。
 - 这是公司部署的开源模型，API 稳定性有保障。
+
+## Skill routing
+
+When the user's request matches an available skill, invoke it via the Skill tool. When in doubt, invoke the skill.
+
+Key routing rules:
+- Product ideas/brainstorming → invoke /office-hours
+- Strategy/scope → invoke /plan-ceo-review
+- Architecture → invoke /plan-eng-review
+- Design system/plan review → invoke /design-consultation or /plan-design-review
+- Full review pipeline → invoke /autoplan
+- Bugs/errors → invoke /investigate
+- QA/testing site behavior → invoke /qa or /qa-only
+- Code review/diff check → invoke /review
+- Visual polish → invoke /design-review
+- Ship/deploy/PR → invoke /ship or /land-and-deploy
+- Save progress → invoke /context-save
+- Resume context → invoke /context-restore
+
