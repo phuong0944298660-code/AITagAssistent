@@ -75,7 +75,10 @@ function buildHistory(msgs: ChatMessageType[]): string {
   return recent.map(m => `${m.role}: ${m.content}`).join('\n')
 }
 
-function getSuggestions(intent: string, type: string): string[] {
+function getSuggestions(intent: string, type: string, serverSuggestions?: string[]): string[] {
+  if (serverSuggestions?.length) {
+    return serverSuggestions
+  }
   if (type === 'clarify') {
     return ['后付费', '预付费', '家宽']
   }
@@ -86,7 +89,10 @@ function getSuggestions(intent: string, type: string): string[] {
     return ['再推荐一些', '查看详情', '用这个标签组合估算人群']
   }
   if (intent === 'case_query') {
-    return ['查看更多详情', '还有其他的吗？', '用这个标签组合估算人群']
+    return ['查看某个案例用了哪些标签', '还有其他的吗？', '用这个标签组合估算人群']
+  }
+  if (intent === 'case_detail' || type === 'case_detail') {
+    return ['用这些标签估算人群', '推荐类似案例', '解释第1个标签']
   }
   return ['投诉标签有哪些？', '查询5G推广的案例', '我想做一个套餐推广']
 }
@@ -126,10 +132,11 @@ async function sendMessage(text: string) {
         sources: resp.sources,
         thread_id: resp.thread_id,
         l3_summary: resp.l3_summary,
-        display_tags: resp.type === 'tag_list' ? (resp as any).display_tags : undefined,
-        cases: resp.type === 'case_list' ? (resp as any).cases : undefined,
-        tag_detail: resp.type === 'tag_detail' ? (resp as any).tag_detail : undefined,
-        suggestions: getSuggestions(resp.intent, resp.type)
+        display_tags: resp.type === 'tag_list' ? resp.display_tags : undefined,
+        cases: resp.type === 'case_list' ? resp.cases : undefined,
+        tag_detail: resp.type === 'tag_detail' ? resp.tag_detail : undefined,
+        case_detail: resp.type === 'case_detail' ? resp.case_detail : undefined,
+        suggestions: getSuggestions(resp.intent, resp.type, resp.suggestions)
       }
     }
 

@@ -31,6 +31,8 @@ from app.memory import (
     reset_turn_count,
     set_display_tags,
     get_display_tags,
+    set_display_cases,
+    get_display_cases,
 )
 from app.rag import rag_query
 from app.vector_store import search_tags, get_vector_store
@@ -327,7 +329,7 @@ def _call_java_cases(keyword: str = "", audience: Optional[str] = None) -> list[
     try:
         params = {}
         if keyword:
-            params["q"] = keyword
+            params["keyword"] = keyword
         if audience:
             params["audience"] = audience
         r = httpx.get(f"{JAVA_BASE_URL}/api/cases", params=params, timeout=15)
@@ -338,6 +340,18 @@ def _call_java_cases(keyword: str = "", audience: Optional[str] = None) -> list[
     except Exception as e:
         print(f"[Orchestrator] Java cases call failed: {e}")
         return []
+
+
+def _call_java_case_detail(case_id: int) -> Optional[dict]:
+    """Call Java /api/cases/{id} for one case detail."""
+    try:
+        r = httpx.get(f"{JAVA_BASE_URL}/api/cases/{case_id}", timeout=15)
+        r.raise_for_status()
+        data = r.json()
+        return data if isinstance(data, dict) else None
+    except Exception as e:
+        print(f"[Orchestrator] Java case detail call failed: {e}")
+        return None
 
 
 def _call_java_estimate(audience: str, conditions: list[dict]) -> dict:
@@ -464,6 +478,13 @@ _TAG_SELECT_PATTERNS = [
     _re.compile(r"^(\d+)$"),                     # "36"
 ]
 
+_CASE_DETAIL_HINTS = ("用了哪些标签", "使用了哪些标签", "具体用了哪些标签", "用了什么标签", "标签是什么", "哪些标签")
+_CASE_PRONOUNS = ("这个案例", "该案例", "这个营销案例", "这个case", "这个 Case")
+_CASE_SELECT_PATTERNS = [
+    _re.compile(r"^第?(\d+)个案例"),
+    _re.compile(r"^(\d+)\."),
+]
+
 
 def _try_resolve_list_selection(text: str, session_id: str) -> dict | None:
     """Detect if user is selecting a tag from the last displayed list.
@@ -540,14 +561,202 @@ def _resolve_tag_detail(tag_name: str) -> dict:
     }
 
 
+def _normalize_display_cases(cases: list[dict]) -> list[dict]:
+    """Add stable display indexes to case cards."""
+    display_cases = []
+    for idx, case in enumerate(cases, start=1):
+        if not isinstance(case, dict):
+            continue
+        item = dict(case)
+        item["index"] = idx
+        display_cases.append(item)
+    return display_cases
+
+
 def _format_case_list_response(cases: list[dict]) -> dict:
     """Format case list for frontend display."""
+    display_cases = _normalize_display_cases(cases)
     return {
         "type": "case_list",
-        "content": "为您找到相关营销案例：" if cases else "未找到相关案例。",
-        "cases": cases,
-        "suggestions": ["查看更多详情", "还有其他的吗？", "用这个标签组合估算人群"],
+        "content": "为您找到相关营销案例：" if display_cases else "未找到相关案例。",
+        "cases": display_cases,
+        "suggestions": ["查看某个案例用了哪些标签", "还有其他的吗？", "用这个标签组合估算人群"],
     }
+
+
+def _has_case_detail_intent(text: str) -> bool:
+    return any(hint in text for hint in _CASE_DETAIL_HINTS)
+
+
+def _is_case_pronoun_reference(text: str) -> bool:
+    return any(pronoun in text for pronoun in _CASE_PRONOUNS)
+
+
+def _case_title(case: dict) -> str:
+    name = case.get("caseName") or "未命名案例"
+    audience = case.get("targetAudience") or ""
+    return f"{name}（{audience}）" if audience else name
+
+
+def _format_case_clarification(cases: list[dict]) -> dict:
+    options = "\n".join(f"{case.get('index', idx)}. {_case_title(case)}" for idx, case in enumerate(cases, start=1))
+    return {
+        "intent": "case_detail",
+        "type": "clarify",
+        "content": f"您想查看哪个案例具体用了哪些标签？请回复序号或案例名称：\n{options}",
+        "suggestions": [str(case.get("index", idx)) for idx, case in enumerate(cases[:3], start=1)],
+    }
+
+
+def _build_case_tag_reason(case_detail: dict, tag_name: str, tag_condition: str) -> str:
+    audience = case_detail.get("targetAudience") or "目标客群"
+    goal = case_detail.get("marketingGoal") or "营销目标"
+    if tag_condition:
+        return f"该标签按“{tag_condition}”筛选{audience}中更符合“{goal}”的人群。"
+    return f"该标签用于识别{audience}中与“{goal}”相关的人群。"
+
+
+def _format_case_detail_response(case_detail: dict) -> dict:
+    tags = case_detail.get("tags") or []
+    enriched_tags = []
+    lines = [f"{_case_title(case_detail)}具体使用了以下标签："]
+
+    if not tags:
+        lines.append("当前案例没有配置关联标签。")
+    else:
+        for idx, tag in enumerate(tags, start=1):
+            if isinstance(tag, dict):
+                tag_name = tag.get("tagName", "未命名标签")
+                tag_condition = tag.get("tagCondition") or tag.get("condition") or ""
+            else:
+                tag_name = "未命名标签"
+                tag_condition = ""
+            display_condition = tag_condition or "未配置具体过滤条件"
+            reason = _build_case_tag_reason(case_detail, tag_name, tag_condition)
+            enriched_tags.append({
+                "tagName": tag_name,
+                "tagCondition": display_condition,
+                "reason": reason,
+            })
+            lines.append(f"{idx}. {tag_name}\n   - 筛选条件：{display_condition}\n   - 支撑原因：{reason}")
+
+    detail = dict(case_detail)
+    detail["tags"] = enriched_tags
+    return {
+        "intent": "case_detail",
+        "type": "case_detail",
+        "content": "\n".join(lines),
+        "case_detail": detail,
+        "suggestions": ["用这些标签估算人群", "推荐类似案例", "解释第1个标签"],
+    }
+
+
+def _extract_case_index(text: str) -> Optional[int]:
+    stripped = text.strip()
+    if stripped.isdigit():
+        return int(stripped)
+    for pat in _CASE_SELECT_PATTERNS:
+        m = pat.search(stripped)
+        if not m:
+            continue
+        try:
+            return int(m.group(1))
+        except ValueError:
+            continue
+    return None
+
+
+def _case_name_matches(text: str, displayed_cases: list[dict]) -> list[dict]:
+    stripped = text.strip()
+    exact_matches = [case for case in displayed_cases if case.get("caseName") and case.get("caseName") == stripped]
+    if exact_matches:
+        return exact_matches
+
+    partial_matches = [case for case in displayed_cases if case.get("caseName") and case.get("caseName") in stripped]
+    if partial_matches:
+        return partial_matches
+
+    if len(stripped) >= 2:
+        return [case for case in displayed_cases if case.get("caseName") and stripped in case.get("caseName")]
+    return []
+
+
+def _resolve_case_from_displayed(text: str, displayed_cases: list[dict]) -> dict | None:
+    idx = _extract_case_index(text)
+    if idx is not None:
+        matched = next((case for case in displayed_cases if case.get("index") == idx), None)
+        if matched:
+            return matched
+
+    matches = _case_name_matches(text, displayed_cases)
+    if len(matches) == 1:
+        return matches[0]
+
+    return None
+
+
+def _try_resolve_case_followup(text: str, session_id: str) -> dict | None:
+    displayed_cases = get_display_cases(session_id)
+    has_case_reference = bool(displayed_cases) and (
+        _has_case_detail_intent(text)
+        or _is_case_pronoun_reference(text)
+        or _extract_case_index(text) is not None
+        or bool(_case_name_matches(text, displayed_cases))
+    )
+    if not has_case_reference and not _has_case_detail_intent(text):
+        return None
+
+    if displayed_cases:
+        matched = _resolve_case_from_displayed(text, displayed_cases)
+        name_matches = _case_name_matches(text, displayed_cases)
+        if not matched and len(name_matches) > 1:
+            return _format_case_clarification(name_matches)
+
+        if not matched and _extract_case_index(text) is not None:
+            return _format_case_clarification(displayed_cases)
+        if matched:
+            detail = _call_java_case_detail(int(matched["id"])) if matched.get("id") is not None else matched
+            if detail:
+                return _format_case_detail_response(detail)
+            return {
+                "intent": "case_detail",
+                "type": "text",
+                "content": "未找到该案例详情，请重新选择案例。",
+            }
+
+        if _is_case_pronoun_reference(text):
+            if len(displayed_cases) == 1:
+                case = displayed_cases[0]
+                detail = _call_java_case_detail(int(case["id"])) if case.get("id") is not None else case
+                return _format_case_detail_response(detail) if detail else {
+                    "intent": "case_detail",
+                    "type": "text",
+                    "content": "未找到该案例详情，请重新选择案例。",
+                }
+            return _format_case_clarification(displayed_cases)
+
+    keyword = text
+    for hint in _CASE_DETAIL_HINTS:
+        keyword = keyword.replace(hint, "")
+    for pronoun in _CASE_PRONOUNS:
+        keyword = keyword.replace(pronoun, "")
+    keyword = keyword.strip(" ，。！？?（）()")
+    if not keyword:
+        return None
+
+    cases = _normalize_display_cases(_call_java_cases(keyword=keyword))
+    if len(cases) == 1 and cases[0].get("id") is not None:
+        set_display_cases(session_id, cases)
+        detail = _call_java_case_detail(int(cases[0]["id"]))
+        return _format_case_detail_response(detail) if detail else {
+            "intent": "case_detail",
+            "type": "text",
+            "content": "未找到该案例详情，请重新选择案例。",
+        }
+    if len(cases) > 1:
+        set_display_cases(session_id, cases)
+        return _format_case_clarification(cases)
+    return None
 
 
 # ============================================================
@@ -621,6 +830,14 @@ def orchestrate(text: str, history: str = "", session_id: str = "default") -> di
         return selection_result
 
     # ============================================================
+    # Step 1.6: Case follow-up detection (case list → case detail)
+    # ============================================================
+    case_followup_result = _try_resolve_case_followup(text, session_id)
+    if case_followup_result:
+        _maybe_compress_turn(session_id)
+        return case_followup_result
+
+    # ============================================================
     # Step 2: Fresh intent recognition + slot extraction
     # ============================================================
     intent_result = _extract_intent_and_slots(text, enriched_history)
@@ -692,7 +909,9 @@ def _dispatch(intent: str, slots: dict, original_text: str, session_id: str) -> 
             keyword=slots.get("keywords", ""),
             audience=slots.get("audience"),
         )
-        response.update(_format_case_list_response(cases))
+        case_list_resp = _format_case_list_response(cases)
+        set_display_cases(session_id, case_list_resp.get("cases", []))
+        response.update(case_list_resp)
 
     elif intent == "tag_recommend":
         result = run_tag_recommend_agent(original_text, thread_id=session_id)

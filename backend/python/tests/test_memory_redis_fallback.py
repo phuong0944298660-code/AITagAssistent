@@ -54,6 +54,9 @@ def test_pending_and_display_state_fallback_when_redis_connection_closes(monkeyp
     assert memory.get_display_tags("session") == []
     memory.set_display_tags("session", [{"tagName": "漫游亚洲漫出次数"}])
 
+    assert memory.get_display_cases("session") == []
+    memory.set_display_cases("session", [{"caseName": "校园套餐"}])
+
 
 def test_checkpoint_fallback_when_redis_connection_closes(monkeypatch):
     install_failing_redis(monkeypatch)

@@ -52,10 +52,24 @@ const isAssistant = computed(() => props.message.role === 'assistant')
           <div class="text-content">{{ message.content }}</div>
           <div class="case-list">
             <div v-for="c in message.data.cases" :key="c.id" class="case-card">
-              <div class="case-name">{{ c.caseName }}（{{ c.targetAudience }}）</div>
+              <div class="case-name"><span v-if="c.index">{{ c.index }}. </span>{{ c.caseName }}（{{ c.targetAudience }}）</div>
               <div class="case-meta">目标：{{ c.marketingGoal }} | 渠道：{{ c.channel }} | 转化率：{{ c.conversionRate }}%</div>
               <div class="case-tags">
-                <span v-for="(t, i) in c.tags" :key="i" class="case-tag">{{ t.tagName }} {{ t.condition }}</span>
+                <span v-for="(t, i) in c.tags" :key="i" class="case-tag">{{ t.tagName }} {{ t.tagCondition || t.condition }}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div v-else-if="message.type === 'case_detail' && message.data?.case_detail">
+          <div class="case-detail-card">
+            <div class="case-name">{{ message.data.case_detail.caseName }}（{{ message.data.case_detail.targetAudience }}）</div>
+            <div class="case-meta">目标：{{ message.data.case_detail.marketingGoal }} | 渠道：{{ message.data.case_detail.channel }} | 转化率：{{ message.data.case_detail.conversionRate }}%</div>
+            <div v-if="message.data.case_detail.caseDesc" class="case-desc">{{ message.data.case_detail.caseDesc }}</div>
+            <div class="case-detail-tags">
+              <div v-for="(t, i) in message.data.case_detail.tags" :key="i" class="case-detail-tag">
+                <div class="case-detail-tag-name">{{ i + 1 }}. {{ t.tagName }}</div>
+                <div class="case-detail-tag-field"><span class="label">筛选条件：</span>{{ t.tagCondition }}</div>
+                <div v-if="t.reason" class="case-detail-tag-field"><span class="label">支撑原因：</span>{{ t.reason }}</div>
               </div>
             </div>
           </div>
@@ -165,7 +179,8 @@ const isAssistant = computed(() => props.message.role === 'assistant')
   gap: 10px;
 }
 
-.case-card {
+.case-card,
+.case-detail-card {
   background: #fafafa;
   border-radius: 8px;
   padding: 10px 14px;
@@ -185,6 +200,12 @@ const isAssistant = computed(() => props.message.role === 'assistant')
   margin-bottom: 6px;
 }
 
+.case-desc {
+  font-size: 13px;
+  color: #595959;
+  margin: 8px 0;
+}
+
 .case-tags {
   display: flex;
   flex-wrap: wrap;
@@ -197,6 +218,33 @@ const isAssistant = computed(() => props.message.role === 'assistant')
   background: #e6f7ff;
   color: #096dd9;
   border-radius: 4px;
+}
+
+.case-detail-tags {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.case-detail-tag {
+  background: #fff;
+  border-radius: 6px;
+  padding: 8px 10px;
+  border: 1px solid #e8e8e8;
+}
+
+.case-detail-tag-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: #262626;
+  margin-bottom: 4px;
+}
+
+.case-detail-tag-field {
+  font-size: 12px;
+  color: #595959;
+  line-height: 1.7;
 }
 
 .estimate-card {

@@ -3,7 +3,7 @@ export interface ChatMessage {
   role: 'user' | 'assistant' | 'system'
   content: string
   thinking?: string
-  type?: 'text' | 'clarify' | 'tag_list' | 'tag_detail' | 'case_list' | 'estimate' | 'suggested'
+  type?: 'text' | 'clarify' | 'tag_list' | 'tag_detail' | 'case_list' | 'case_detail' | 'estimate' | 'suggested'
   data?: any
 }
 

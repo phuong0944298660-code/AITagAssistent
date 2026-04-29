@@ -437,3 +437,35 @@ def get_display_tags(session_id: str) -> list[dict]:
         return json.loads(data.decode("utf-8") if isinstance(data, bytes) else data)
     except Exception:
         return []
+
+
+# ============================================================
+# Display Cases State (for case follow-up resolution)
+# ============================================================
+
+def set_display_cases(session_id: str, cases: list[dict]):
+    """Store the last displayed case list to Redis (L4) with TTL."""
+    r = get_redis()
+    key = f"display:cases:{session_id}"
+    try:
+        r.setex(key, RedisCheckpointSaver.TTL_SECONDS, json.dumps(cases, ensure_ascii=False))
+    except redis.RedisError:
+        _reset_redis_client()
+
+
+def get_display_cases(session_id: str) -> list[dict]:
+    """Retrieve the last displayed case list from Redis (L4)."""
+    r = get_redis()
+    key = f"display:cases:{session_id}"
+    try:
+        data = r.get(key)
+    except redis.RedisError:
+        _reset_redis_client()
+        return []
+    if data is None:
+        return []
+    try:
+        cases = json.loads(data.decode("utf-8") if isinstance(data, bytes) else data)
+        return cases if isinstance(cases, list) else []
+    except Exception:
+        return []

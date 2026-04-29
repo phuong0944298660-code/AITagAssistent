@@ -23,6 +23,11 @@ export interface ChatResponse {
   thread_id?: string
   l3_summary?: string
   slots?: Record<string, any>
+  display_tags?: TagItem[]
+  cases?: CaseItem[]
+  tag_detail?: Record<string, any>
+  case_detail?: CaseItem & { tags?: Array<{ tagName: string; tagCondition: string; reason?: string }> }
+  suggestions?: string[]
 }
 
 export function sendChat(data: ChatRequest): Promise<ChatResponse> {
